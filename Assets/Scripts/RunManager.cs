@@ -17,21 +17,35 @@ public class RunManager : MonoBehaviour
     [Tooltip("How many lives the player has for this level/run.")]
     public int maxLives = 3;
 
-    [Tooltip("If true, reloads the whole scene when lives reach 0.")]
+    [Header("Game Over")]
+    [Tooltip("If not empty, this scene will be loaded when the player loses all lives.")]
+    public string gameOverSceneName = "MainMenu";
+
+    [Tooltip("If true and gameOverSceneName is empty, reloads the current scene on game over.")]
     public bool reloadSceneOnGameOver = true;
+
+    [Header("Tagged Reset Objects")]
+    [Tooltip("All GameObjects with this tag will be reset to their original position/rotation each attempt.")]
+    public string resettableTag = "Resettable";
 
     [Header("Debug")]
     [SerializeField] private int currentLives;
 
-    // >>> ADDED: public read-only access + event for UI
     public int CurrentLives => currentLives;
     public int MaxLives => maxLives;
 
-    public System.Action<int, int> OnLivesChanged; // (current, max)
-    // <<<
+    public System.Action<int, int> OnLivesChanged;
 
     private Rigidbody2D playerRb;
     private readonly List<PlatformSpawner2D> spawners = new();
+
+    // Cached resettable objects
+    private readonly List<Transform> resettableTransforms = new();
+    private readonly List<Vector3> resettablePositions = new();
+    private readonly List<Quaternion> resettableRotations = new();
+    private readonly List<Rigidbody2D> resettableBodies = new();
+
+    private bool resettableCached = false;
 
     private void Awake()
     {
@@ -57,6 +71,8 @@ public class RunManager : MonoBehaviour
 
     private void Start()
     {
+        // Cache resettable objects once at the beginning
+        CacheResettableObjects();
         StartNewRun();
     }
 
@@ -73,8 +89,10 @@ public class RunManager : MonoBehaviour
 
     public void StartNewRun()
     {
+        ScreenFader.FadeIn(.3f);
+
         currentLives = maxLives;
-        NotifyLivesChanged(); // <<< ADDED
+        NotifyLivesChanged();
         ResetAttempt();
     }
 
@@ -83,17 +101,10 @@ public class RunManager : MonoBehaviour
         // 1) Reset player position & velocity
         if (playerSpawnPoint != null && playerRb != null)
         {
-            // Debug log to confirm this actually runs
-            Debug.Log($"[RunManager] ResetAttempt → teleport player to {playerSpawnPoint.position}");
-
-            // Zero out velocity
             playerRb.linearVelocity = Vector2.zero;
             playerRb.angularVelocity = 0f;
 
-            // Teleport using Rigidbody2D (more reliable than transform for physics objects)
             playerRb.position = playerSpawnPoint.position;
-
-            // For rotation in 2D, use rb rotation; we still set the transform for visuals
             playerRb.SetRotation(playerSpawnPoint.rotation.eulerAngles.z);
             player.transform.rotation = playerSpawnPoint.rotation;
         }
@@ -111,12 +122,23 @@ public class RunManager : MonoBehaviour
             if (spawner != null)
                 spawner.Respawn();
         }
+
+        // 3) Restart explosion for this attempt
+        if (ExplosionSpawner.Instance != null)
+        {
+            ExplosionSpawner.Instance.StartExplosionForRun();
+        }
+
+        // 4) Reset all tagged objects to their original transforms
+        ResetTaggedObjects();
     }
 
     public void OnPlayerDeath()
     {
+        ScreenFader.FadeSequence(.1f, .1f, .3f);
+
         currentLives--;
-        NotifyLivesChanged(); // <<< ADDED
+        NotifyLivesChanged();
 
         if (currentLives > 0)
         {
@@ -124,13 +146,18 @@ public class RunManager : MonoBehaviour
         }
         else
         {
-            if (reloadSceneOnGameOver)
+            // --- GAME OVER LOGIC ---
+            if (!string.IsNullOrEmpty(gameOverSceneName))
+            {
+                SceneManager.LoadScene(gameOverSceneName);
+            }
+            else if (reloadSceneOnGameOver)
             {
                 SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
             }
             else
             {
-                SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+                Debug.Log("[RunManager] Game Over reached, but no scene reload configured.");
             }
         }
     }
@@ -148,10 +175,64 @@ public class RunManager : MonoBehaviour
         }
     }
 
-    // >>> ADDED helper
     private void NotifyLivesChanged()
     {
         OnLivesChanged?.Invoke(currentLives, maxLives);
     }
-    // <<<
+
+    // --------- RESETTABLE OBJECT LOGIC ---------
+
+    private void CacheResettableObjects()
+    {
+        resettableTransforms.Clear();
+        resettablePositions.Clear();
+        resettableRotations.Clear();
+        resettableBodies.Clear();
+
+        if (string.IsNullOrEmpty(resettableTag))
+        {
+            resettableCached = true;
+            return;
+        }
+
+        GameObject[] objs = GameObject.FindGameObjectsWithTag(resettableTag);
+        foreach (var go in objs)
+        {
+            if (go == null) continue;
+
+            Transform t = go.transform;
+            resettableTransforms.Add(t);
+            resettablePositions.Add(t.position);
+            resettableRotations.Add(t.rotation);
+
+            Rigidbody2D body = go.GetComponent<Rigidbody2D>();
+            resettableBodies.Add(body);
+        }
+
+        resettableCached = true;
+    }
+
+    private void ResetTaggedObjects()
+    {
+        if (!resettableCached)
+        {
+            CacheResettableObjects();
+        }
+
+        for (int i = 0; i < resettableTransforms.Count; i++)
+        {
+            Transform t = resettableTransforms[i];
+            if (t == null) continue;
+
+            t.position = resettablePositions[i];
+            t.rotation = resettableRotations[i];
+
+            Rigidbody2D body = resettableBodies[i];
+            if (body != null)
+            {
+                body.linearVelocity = Vector2.zero;
+                body.angularVelocity = 0f;
+            }
+        }
+    }
 }

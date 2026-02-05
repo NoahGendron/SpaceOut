@@ -13,6 +13,7 @@ GameObject:
   - component: {fileID: 7287222333145941797}
   - component: {fileID: 1074637990390385221}
   - component: {fileID: 8659968327312147064}
+  - component: {fileID: 8894126671106722591}
   m_Layer: 0
   m_Name: MediumDebris
   m_TagString: Debris
@@ -199,3 +200,18 @@ PolygonCollider2D:
       - {x: 1.1339293, y: -0.52093506}
       - {x: 1.0627804, y: 0.1925354}
   m_UseDelaunayMesh: 0
+--- !u!114 &8894126671106722591
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6296147996035269673}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2af229e5811f89a4c9ae9308f3570bda, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  forceStrength: 0.5
+  forceMode: 0
+  maxSpeed: 0.75

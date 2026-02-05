@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -18,13 +18,14 @@ public class GravityGun : MonoBehaviour
 
     private bool isRotating = false;
 
-
     private LineRenderer beam;
-
-
     private Camera cam;
     private Rigidbody2D grabbedBody = null;
     private Collider2D[] grabbedColliders;
+
+    // NEW: remember original physics state of grabbed object
+    private RigidbodyType2D grabbedOriginalBodyType;
+    private float grabbedOriginalGravityScale;
 
     [Header("Charge Settings")]
     public float maxCharge = 100f;
@@ -47,17 +48,17 @@ public class GravityGun : MonoBehaviour
     [Tooltip("Hotspot of the cursor (usually center or top-left).")]
     public Vector2 cursorHotspot = Vector2.zero;
 
+    private FloatingPlatform2D heldPlatformFloat;
 
     private void Awake()
     {
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
-        Cursor.SetCursor(cursorInRange, Vector2.zero, CursorMode.Auto);
 
         cam = Camera.main;
         currentCharge = maxCharge;
 
-        gunFill = transform.Find("GunFill");
+        gunFill = transform.Find("Ammo");
         print(gunFill);
 
         if (gunFill != null)
@@ -67,11 +68,9 @@ public class GravityGun : MonoBehaviour
         }
 
         beam = GameObject.Find("Gun").GetComponent<LineRenderer>();
-          if (beam != null)
+        if (beam != null)
             beam.enabled = false;
     }
-
-
 
     public void OnAttack(InputAction.CallbackContext ctx)
     {
@@ -91,14 +90,9 @@ public class GravityGun : MonoBehaviour
             isRotating = false;
     }
 
-
-    private FloatingPlatform2D heldPlatformFloat;
-
-
-
     private void TryGrab()
     {
-        if (currentCharge <= 0f) return;  
+        if (currentCharge <= 0f) return;
 
         Vector2 mouseWorld = cam.ScreenToWorldPoint(Mouse.current.position.ReadValue());
 
@@ -108,23 +102,22 @@ public class GravityGun : MonoBehaviour
         grabbedBody = col.attachedRigidbody;
         if (grabbedBody == null) return;
 
-
-        if (isRotating)
-        {
-            grabbedBody.MoveRotation(grabbedBody.rotation + 180f * Time.fixedDeltaTime);
-        }
+        // 🔹 Remember original physics settings so we can restore them on Release
+        grabbedOriginalBodyType = grabbedBody.bodyType;
+        grabbedOriginalGravityScale = grabbedBody.gravityScale;
 
         // Kill momentum
         grabbedBody.linearVelocity = Vector2.zero;
         grabbedBody.angularVelocity = 0f;
 
-        // Disable colliders
+        // Disable colliders while held
         grabbedColliders = grabbedBody.GetComponentsInChildren<Collider2D>();
         foreach (var c in grabbedColliders)
             c.enabled = false;
 
-        // Make kinematic
+        // Make kinematic while held & kill gravity
         grabbedBody.bodyType = RigidbodyType2D.Kinematic;
+        grabbedBody.gravityScale = 0f;
 
         // Disable floating platform script if present
         heldPlatformFloat = grabbedBody.GetComponent<FloatingPlatform2D>();
@@ -151,25 +144,37 @@ public class GravityGun : MonoBehaviour
     {
         if (grabbedBody == null) return;
 
-        grabbedBody.bodyType = RigidbodyType2D.Dynamic;
+        // 🔹 Restore original body type & gravity
+        grabbedBody.bodyType = grabbedOriginalBodyType;
+        grabbedBody.gravityScale = grabbedOriginalGravityScale;
 
         // Re-enable colliders
-        foreach (var col in grabbedColliders)
-            col.enabled = true;
+        if (grabbedColliders != null)
+        {
+            foreach (var col in grabbedColliders)
+            {
+                if (col != null)
+                    col.enabled = true;
+            }
+        }
 
         // Restore floating script
         if (heldPlatformFloat)
         {
             heldPlatformFloat.enabled = true;
+            // Keep its new dropped position as base
             heldPlatformFloat.basePosition = grabbedBody.transform.position;
         }
         heldPlatformFloat = null;
 
         // Restore original alpha
-        if (grabbedSprites != null)
+        if (grabbedSprites != null && originalColors != null)
         {
             for (int i = 0; i < grabbedSprites.Length; i++)
-                grabbedSprites[i].color = originalColors[i];
+            {
+                if (grabbedSprites[i] != null)
+                    grabbedSprites[i].color = originalColors[i];
+            }
         }
 
         grabbedBody = null;
@@ -195,12 +200,12 @@ public class GravityGun : MonoBehaviour
             if (currentCharge <= 0f)
             {
                 currentCharge = 0f;
-                Release();         
+                Release();
             }
         }
         else
         {
-            // No object held wait before recharging
+            // No object held: wait before recharging
             if (rechargeTimer > 0f)
             {
                 rechargeTimer -= Time.fixedDeltaTime;
@@ -212,13 +217,11 @@ public class GravityGun : MonoBehaviour
                 if (currentCharge > maxCharge)
                     currentCharge = maxCharge;
             }
-
         }
+
         UpdateChargeBar();
 
-
         if (grabbedBody == null) return;
-
 
         Vector2 mouseWorld = cam.ScreenToWorldPoint(Mouse.current.position.ReadValue());
         Vector2 newPos = Vector2.Lerp(grabbedBody.position, mouseWorld, followSpeed * Time.fixedDeltaTime);
@@ -247,10 +250,11 @@ public class GravityGun : MonoBehaviour
 
         bool canGrab = dist <= maxGrabDistance
                        && currentCharge > 0f;
-        if (canGrab)
-            Cursor.SetCursor(cursorInRange, cursorHotspot, CursorMode.Auto);
-        else
-            Cursor.SetCursor(cursorOutOfRange, cursorHotspot, CursorMode.Auto);
+
+        // if (canGrab)
+        //     Cursor.SetCursor(cursorInRange, cursorHotspot, CursorMode.Auto);
+        // else
+        //     Cursor.SetCursor(cursorOutOfRange, cursorHotspot, CursorMode.Auto);
     }
 
     private void UpdateChargeBar()

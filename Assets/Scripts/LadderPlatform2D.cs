@@ -21,7 +21,7 @@ public class LadderPlatform2D : MonoBehaviour
         var controller = other.GetComponent<CharacterController>();
         if (controller != null)
         {
-            controller.SetLadderZone(true);
+            controller.SetLadderZone(true);   // entering ladder zone
         }
     }
 
@@ -33,7 +33,7 @@ public class LadderPlatform2D : MonoBehaviour
         var controller = other.GetComponent<CharacterController>();
         if (controller != null)
         {
-            controller.SetLadderZone(false);
+            controller.SetLadderZone(false);  // leaving one ladder
         }
     }
 }

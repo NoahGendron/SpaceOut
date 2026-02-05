@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.UI;
 using TMPro;
 
 public class LivesUI : MonoBehaviour
@@ -8,8 +7,8 @@ public class LivesUI : MonoBehaviour
     [Tooltip("TextMeshPro component used to display the current lives.")]
     public TMP_Text livesText;
 
-    [Tooltip("Optional: heart icons to visually represent lives.")]
-    public Image[] lifeIcons;
+    [Tooltip("Heart sprites shown in the world or canvas using SpriteRenderer.")]
+    public SpriteRenderer[] lifeIcons;
 
     [Tooltip("Color for hearts that represent remaining lives.")]
     public Color fullColor = Color.white;
@@ -26,7 +25,6 @@ public class LivesUI : MonoBehaviour
         runManager = RunManager.Instance;
         if (runManager == null)
         {
-            // Fallback: try to find it in the scene
             runManager = FindObjectOfType<RunManager>();
         }
 
@@ -58,10 +56,9 @@ public class LivesUI : MonoBehaviour
         if (livesText != null)
         {
             livesText.text = $"{current} / {max}";
-            // Or: livesText.text = "x" + current;
         }
 
-        // Update heart icons if used
+        // Update heart icons with SpriteRenderer
         if (lifeIcons != null && lifeIcons.Length > 0)
         {
             for (int i = 0; i < lifeIcons.Length; i++)

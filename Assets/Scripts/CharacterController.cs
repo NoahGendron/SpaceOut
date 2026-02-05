@@ -10,6 +10,8 @@ public class CharacterController : MonoBehaviour
     [SerializeField] private float runSpeed = 9f;
     [SerializeField] private float acceleration = 40f;
     [SerializeField] private float airControlMultiplier = 0.6f;
+    [SerializeField] private float gravityUpSmoothSpeed = 10f; // how fast up follows gravity
+    private Vector2 smoothedUp = Vector2.up;
 
     [Header("Jump")]
     [SerializeField] private float jumpForce = 14f;
@@ -45,7 +47,10 @@ public class CharacterController : MonoBehaviour
     [Header("Ladder")]
     [SerializeField] private float climbSpeed = 4f;
     [SerializeField] private float ladderJumpForceMultiplier = 1.3f;
-    private bool inLadderZone = false;
+
+    // ladder overlap counter
+    private int ladderOverlapCount = 0;
+    public bool InLadderZone => ladderOverlapCount > 0;
 
     // --- ZERO-G BUBBLE ---
     [Header("Zero-G Bubble")]
@@ -65,8 +70,9 @@ public class CharacterController : MonoBehaviour
         anim = GetComponent<Animator>();
         sprite = GetComponent<SpriteRenderer>();
 
-        // we use manual gravity (MoonGravitySource2D)
         rb.gravityScale = 0f;
+
+        smoothedUp = Vector2.up;
     }
 
     private void Update()
@@ -125,11 +131,15 @@ public class CharacterController : MonoBehaviour
 
         // ===================== NORMAL MODE (OUTSIDE BUBBLE) =====================
 
-        // --- 1. Get planet gravity + local up ---
+        // --- 1. Get planet gravity + local up (raw) ---
         Vector2 gravity = MoonGravitySource2D.GetStrongestGravity(rb.position, out var source);
-        Vector2 up = source ? source.GetUpDirection(rb.position) : Vector2.up;
+        Vector2 rawUp = source ? source.GetUpDirection(rb.position) : Vector2.up;
 
-        // Apply gravity
+        // Smooth the up vector so gravity direction changes gradually
+        smoothedUp = Vector2.Lerp(smoothedUp, rawUp, gravityUpSmoothSpeed * dt);
+        Vector2 up = smoothedUp.normalized;
+
+        // Apply gravity (still uses real gravity vector)
         rb.AddForce(gravity, ForceMode2D.Force);
 
         // --- 2. Compute planet tangent (movement direction) ---
@@ -150,7 +160,7 @@ public class CharacterController : MonoBehaviour
         Vector2 tangentVelocity = tangent * newSpeed;
 
         // --- 3b. Ladder climbing ---
-        if (inLadderZone && Mathf.Abs(moveInput.y) > 0.01f)
+        if (InLadderZone && Mathf.Abs(moveInput.y) > 0.01f)
         {
             float climbInput = moveInput.y;
             upVelocity = up * (climbInput * climbSpeed);
@@ -168,7 +178,7 @@ public class CharacterController : MonoBehaviour
             rb.linearVelocity -= Vector2.Dot(rb.linearVelocity, up) * up;
 
             float effectiveJumpForce = jumpForce;
-            if (inLadderZone)
+            if (InLadderZone)
                 effectiveJumpForce *= ladderJumpForceMultiplier;
 
             rb.AddForce(up * effectiveJumpForce, ForceMode2D.Impulse);
@@ -232,9 +242,18 @@ public class CharacterController : MonoBehaviour
     #endregion
 
     // --- LADDER API ---
-    public void SetLadderZone(bool inside)
+    public void SetLadderZone(bool entering)
     {
-        inLadderZone = inside;
+        if (entering)
+            ladderOverlapCount++;
+        else
+            ladderOverlapCount--;
+
+        if (ladderOverlapCount < 0)
+            ladderOverlapCount = 0; // safety
+
+        // Debug if needed:
+        // Debug.Log("Ladder count = " + ladderOverlapCount);
     }
 
     // --- ZERO-G API (called by ZeroGravityBubble2D) ---
